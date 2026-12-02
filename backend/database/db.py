@@ -2,6 +2,7 @@ import os
 import psycopg2
 from dotenv import load_dotenv
 from database.social_media_schema import create_social_media_schema
+from database.content_studio_schema import create_content_studio_schema
 
 # Ensure .env is properly loaded from backend folder or current working dir
 backend_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -183,6 +184,9 @@ def init_db():
 
         # 5. Initialize Social Media Hub Schema (social_accounts, social_content, etc.)
         create_social_media_schema(conn)
+
+        # 6. Content Studio (AI short videos) — depends on social_content above
+        create_content_studio_schema(conn)
 
         conn.commit()
         print("✓ Database tables, indexes, core modules, and schemas verified successfully.")

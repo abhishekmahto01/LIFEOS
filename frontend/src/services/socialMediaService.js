@@ -77,6 +77,23 @@ export const socialMediaService = {
     return response.data;
   },
 
+  // 8d. Content Studio — AI short videos reviewed before publishing
+  getStudioStatus: async () => (await api.get("/api/social-media/studio/status")).data,
+  getStudioSeries: async () => (await api.get("/api/social-media/studio/series")).data,
+  startStudioSeries: async (slug) => (await api.post("/api/social-media/studio/series", { slug })).data,
+  updateStudioSeries: async (seriesId, changes) =>
+    (await api.patch(`/api/social-media/studio/series/${seriesId}`, changes)).data,
+  generateStudioVideo: async (seriesId) =>
+    (await api.post(`/api/social-media/studio/series/${seriesId}/generate`)).data,
+  getStudioVideos: async () => (await api.get("/api/social-media/studio/videos")).data,
+  getStudioVideoBlob: async (videoId) =>
+    (await api.get(`/api/social-media/studio/videos/${videoId}/media`, { responseType: "blob" })).data,
+  regenerateStudioVideo: async (videoId) =>
+    (await api.post(`/api/social-media/studio/videos/${videoId}/regenerate`)).data,
+  rejectStudioVideo: async (videoId) => (await api.post(`/api/social-media/studio/videos/${videoId}/reject`)).data,
+  approveStudioVideo: async (videoId, payload) =>
+    (await api.post(`/api/social-media/studio/videos/${videoId}/approve`, payload)).data,
+
   // 9. Post History
   getContentList: async (params = {}) => {
     const response = await api.get("/api/social-media/history", { params });

@@ -43,3 +43,6 @@ tempCodeRunnerFile.*
 
 # Heavy Frame Assets & Sequences
 frontend/public/portfolio/angles/
+
+# Content Studio generated media
+backend/content_studio_media/

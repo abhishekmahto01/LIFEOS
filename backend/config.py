@@ -156,5 +156,14 @@ class Config:
     INSTAGRAM_MAX_PUBLISH_RETRIES = _parse_int_config("INSTAGRAM_MAX_PUBLISH_RETRIES", 3, min_val=1, max_val=20)
     INSTAGRAM_PUBLISH_LEASE_SECONDS = _parse_int_config("INSTAGRAM_PUBLISH_LEASE_SECONDS", 300, min_val=30, max_val=3600)
 
-
-
+    # Content Studio (AI short videos generated on this Mac, reviewed before publishing)
+    CONTENT_STUDIO_MODEL = os.getenv("CONTENT_STUDIO_MODEL", "claude-opus-5-5")
+    CONTENT_STUDIO_MEDIA_DIR = os.path.join(backend_dir, os.getenv("CONTENT_STUDIO_MEDIA_DIR", "content_studio_media"))
+    CONTENT_STUDIO_MONTHLY_BUDGET_USD = _parse_float_config("CONTENT_STUDIO_MONTHLY_BUDGET_USD", 15.0, min_val=0.0, max_val=1000.0)
+    CONTENT_STUDIO_DAILY_HOUR = _parse_int_config("CONTENT_STUDIO_DAILY_HOUR", 6, min_val=0, max_val=23)
+    CONTENT_STUDIO_TIMEZONE = os.getenv("CONTENT_STUDIO_TIMEZONE", "Asia/Kolkata")
+    CONTENT_STUDIO_SCHEDULER_ENABLED = _parse_bool_config("CONTENT_STUDIO_SCHEDULER_ENABLED", True)
+    CONTENT_STUDIO_VOICE = os.getenv("CONTENT_STUDIO_VOICE", "Lekha")
+    CONTENT_STUDIO_CHROME_PATH = os.getenv(
+        "CONTENT_STUDIO_CHROME_PATH", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+    )

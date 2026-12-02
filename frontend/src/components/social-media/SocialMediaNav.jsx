@@ -7,6 +7,7 @@ import {
   History,
   TrendingUp,
   LayoutDashboard,
+  Clapperboard,
   ArrowLeft,
 } from "lucide-react";
 import "./SocialMediaNav.css";
@@ -17,6 +18,7 @@ export function SocialMediaNav({ activeTab = "overview", onRefresh, loading = fa
   const navItems = [
     { key: "overview", label: "Dashboard Overview", path: "/social-media", icon: LayoutDashboard },
     { key: "create", label: "Create Post", path: "/social-media/create", icon: PlusCircle },
+    { key: "studio", label: "Content Studio", path: "/social-media/studio", icon: Clapperboard },
     { key: "calendar", label: "Content Calendar", path: "/social-media/calendar", icon: Calendar },
     { key: "accounts", label: "Connected Accounts", path: "/social-media/accounts", icon: Link2 },
     { key: "history", label: "Post History", path: "/social-media/history", icon: History },

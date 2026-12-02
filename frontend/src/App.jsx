@@ -20,6 +20,7 @@ import ContentCalendar from "./pages/social-media/ContentCalendar.jsx";
 import ConnectedAccounts from "./pages/social-media/ConnectedAccounts.jsx";
 import PostHistory from "./pages/social-media/PostHistory.jsx";
 import SocialAnalytics from "./pages/social-media/SocialAnalytics.jsx";
+import ContentStudio from "./pages/social-media/ContentStudio.jsx";
 
 function App() {
   return (
@@ -103,6 +104,14 @@ function App() {
             element={
               <ModuleRoute moduleCode="social_media">
                 <CreatePost />
+              </ModuleRoute>
+            }
+          />
+          <Route
+            path="/social-media/studio"
+            element={
+              <ModuleRoute moduleCode="social_media">
+                <ContentStudio />
               </ModuleRoute>
             }
           />

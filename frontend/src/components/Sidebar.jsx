@@ -56,6 +56,9 @@ export default function Sidebar() {
                     <Link to="/social-media/create" className="sub-menu-item">
                         ➔ Create Post
                     </Link>
+                    <Link to="/social-media/studio" className="sub-menu-item">
+                        ➔ Content Studio
+                    </Link>
                     <Link to="/social-media/calendar" className="sub-menu-item">
                         ➔ Content Calendar
                     </Link>
