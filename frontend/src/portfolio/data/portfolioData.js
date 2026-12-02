@@ -49,7 +49,8 @@ export const FEATURED_PROJECTS = [
     role: "Solo — design, backend, frontend and testing",
     next: "Next: an AI Content Studio where agents write, voice and render short mythology videos for my review before publishing.",
     links: {
-      live: "",
+      live: "https://lifeos-frontend-6s25.onrender.com/",
+      liveLabel: "Live app",
       github: "https://github.com/abhishekmahto01/LIFEOS",
     },
   },
@@ -68,21 +69,27 @@ export const FEATURED_PROJECTS = [
     stack: ["Python", "FastAPI", "PostgreSQL", "React", "TypeScript"],
     role: "Built at GoCompliance", // TODO: your exact contribution
     next: "",
-    // Company product: no code or screenshots are shared.
-    links: { live: "", github: "" },
+    // Company product: no code or screenshots are shared; the live link is its login page.
+    links: { live: "https://workflow.gocompliances.com/login", liveLabel: "Live app (login)", github: "" },
   },
   {
-    id: "ecell-website",
-    title: "Entrepreneurship Cell Website",
-    badge: "Freelance", // TODO: Personal / Freelance
-    draft: true, // TODO: fill in the fields below, then delete this line
-    pitch: "", // TODO: which college's E-Cell, and what the site does
-    problem: "",
-    built: [], // TODO: 3–4 bullets
-    stack: [], // TODO
-    role: "",
+    id: "entrepreneurcell-website",
+    title: "Entrepreneurcell Website",
+    badge: "Work",
+    pitch:
+      "The public website of Entrepreneurcell, an online company-registration and compliance services firm — and the front door to the GoCompliance CRM.",
+    problem:
+      "Prospective clients needed one place to understand each registration or filing and enquire, while existing clients and staff needed a way into the CRM.",
+    built: [
+      "Service pages for each registration and filing — GST, FSSAI, trademark, ISO, LLP, MSME and more",
+      "Enquiry forms that capture leads for the sales team",
+      "Client and employee login entry that hands off to the GoCompliance CRM",
+      "Blog and video sections for compliance guidance",
+    ],
+    stack: ["HTML", "CSS", "JavaScript"], // TODO: add the backend (PHP?) if you built it
+    role: "", // TODO: your role, e.g. "Built and maintain the website"
     next: "",
-    links: { live: "", github: "" }, // TODO
+    links: { live: "https://entrepreneurcell.com/", liveLabel: "Live site", github: "" },
   },
   {
     id: "marketing-crm",

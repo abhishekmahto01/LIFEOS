@@ -4,7 +4,7 @@ import { FEATURED_PROJECTS } from "../data/portfolioData";
 import SectionHeader from "./SectionHeader";
 
 function ProjectCard({ project, index }) {
-  const { live, github } = project.links || {};
+  const { live, liveLabel, github } = project.links || {};
   const isWork = project.badge === "Work";
 
   return (
@@ -60,7 +60,7 @@ function ProjectCard({ project, index }) {
         <div className="pf-project-links">
           {live && (
             <a className="pf-btn pf-btn-primary pf-btn-sm" href={live} target="_blank" rel="noreferrer">
-              Live site <ExternalLink size={14} aria-hidden="true" />
+              {liveLabel || "Live site"} <ExternalLink size={14} aria-hidden="true" />
             </a>
           )}
           {github && (
@@ -68,7 +68,7 @@ function ProjectCard({ project, index }) {
               <GithubIcon size={14} /> Code
             </a>
           )}
-          {isWork && !live && !github && (
+          {isWork && !github && (
             <p className="pf-private-note">
               <Lock size={13} aria-hidden="true" /> Company product — code is private
             </p>
