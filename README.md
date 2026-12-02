@@ -1,121 +1,162 @@
-# LIFEOS
+# LifeOS
 
-Unified Full Stack Management System.
+A personal operating system for daily discipline, career tracking and social media publishing, built as a full-stack web app.
 
-## 🚀 Quick Start (Run Frontend & Backend with One Command)
+**Stack:** Flask · PostgreSQL · React (Vite) · JWT auth · Official YouTube & Meta (Instagram / Facebook) APIs
 
-From the project root directory (`LIFEOS`), you can start both the Flask backend and React/Vite frontend using any of the following options:
+---
 
-### Option 1: Using npm (Recommended)
+## Modules
+
+### Discipline
+
+Daily habit tracking for gym, job, study and project work.
+
+- Daily score, notes and one-click habit toggles
+- Month calendar, month matrix and year heatmap
+- Streaks and yearly analytics
+
+### Career
+
+Job application tracker.
+
+- Application records with status, dates, portal, salary range and skills
+- Activity timeline for every application
+- Stats overview and CSV export
+
+### Social Media Hub
+
+Upload a video once and publish it to several platforms through their official APIs.
+
+- **YouTube:** Google OAuth 2.0, resumable chunked uploads, processing status polling, retry from the last confirmed byte
+- **Instagram Reels:** Meta OAuth, direct (resumable) upload, so it works on plain `localhost` with no tunnel
+- **Facebook Pages:** video publishing with Page access tokens
+- Several accounts per platform; choose the account per post
+- Idempotent publishing: already-published posts are never posted twice, failed ones can be retried
+- OAuth tokens encrypted at rest (Fernet); no passwords requested or stored
+- Post history and dashboard
+
+### Admin
+
+- User management (create, activate/deactivate)
+- Per-user module permissions
+
+### Portfolio
+
+A public portfolio page served by the same frontend.
+
+---
+
+## Getting Started
+
+### Prerequisites
+
+- Python 3.11+
+- Node.js 18+
+- PostgreSQL 14+
+
+### 1. Install dependencies
+
+```bash
+python3 -m venv venv
+source venv/bin/activate
+pip install -r backend/requirements.txt
+npm run install:all
+```
+
+### 2. Create the databases
+
+```bash
+createdb lifeos
+createdb lifeos_test   # used by the test suite
+```
+
+Tables are created automatically when the backend starts.
+
+### 3. Configure environment
+
+```bash
+cp .env.example backend/.env
+```
+
+Fill in `backend/.env` with your database credentials and secrets. Generate an encryption key with:
+
+```bash
+python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+```
+
+`backend/.env` is git-ignored. Never commit it.
+
+### 4. Run
+
 ```bash
 npm run dev
 ```
-*(or `npm start`)*
 
-### Option 2: Using the Shell Script
-```bash
-./run.sh
-```
+- Frontend: <http://localhost:5173>
+- Backend API: <http://localhost:5000>
 
-### Option 3: Using Make
+Alternatives: `./run.sh` or `make dev`.
+
+---
+
+## Scripts
+
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | Start backend and frontend together |
+| `npm run backend` | Start only the Flask API |
+| `npm run frontend` | Start only the React app |
+| `npm run build:frontend` | Production build of the frontend |
+| `npm run test:backend` | Run the backend test suite (pytest) |
+
+---
+
+## Testing
+
+The backend has a pytest suite covering authentication, module permissions, the upload pipeline, OAuth flows and publishing for YouTube, Instagram and Facebook. External APIs are mocked, and tests run against the separate `lifeos_test` database.
+
 ```bash
-make dev
+source venv/bin/activate
+pytest
 ```
 
 ---
 
-## 🛠 Project Structure & Available Scripts
+## Project Structure
 
 ```text
 LIFEOS/
-├── backend/          # Flask REST API (Port 5000)
-├── frontend/         # React + Vite Client (Port 5173)
-├── venv/             # Python Virtual Environment
-├── package.json      # Unified project orchestrator
-├── run.sh            # Standalone bash runner
-└── Makefile          # Make shortcuts
+├── backend/
+│   ├── app.py            # Flask app and blueprint registration
+│   ├── config.py         # Environment-driven configuration
+│   ├── database/         # Connection and schema setup
+│   ├── routes/           # API endpoints per module
+│   ├── services/         # OAuth, upload and publishing logic
+│   ├── utils/            # JWT, encryption, auth decorators
+│   └── tests/            # pytest suite
+├── frontend/
+│   └── src/
+│       ├── pages/        # Discipline, Career, Social Media, Admin
+│       ├── components/   # Layouts, navigation, shared UI
+│       ├── services/     # API clients
+│       └── portfolio/    # Portfolio page
+├── docs/                 # Platform setup guides
+├── .env.example          # Environment template
+└── package.json          # Scripts to run both apps
 ```
-
-### Individual Service Scripts
-
-- **Run only Backend:**
-  ```bash
-  npm run backend
-  ```
-- **Run only Frontend:**
-  ```bash
-  npm run frontend
-  ```
-- **Install All Dependencies:**
-  ```bash
-  npm run install:all
-  ```
-- **Build Frontend:**
-  ```bash
-  npm run build:frontend
-  ```
-- **Run Automated Test Suite:**
-  ```bash
-  npm run test:backend
-  # or: source venv/bin/activate && pytest
-  ```
 
 ---
 
-## 📚 Integration & Setup Guides
+## Platform Setup Guides
 
-Comprehensive step-by-step guides for connecting social media platforms to the LifeOS Social Media Hub:
+- [YouTube OAuth setup](docs/YOUTUBE_OAUTH_SETUP.md)
+- [YouTube publishing guide](docs/YOUTUBE_PUBLISHING_GUIDE.md)
+- [Instagram & Meta setup](docs/INSTAGRAM_SETUP_GUIDE.md)
 
-- **YouTube OAuth 2.0 & Publishing Setup**: [docs/YOUTUBE_OAUTH_SETUP.md](docs/YOUTUBE_OAUTH_SETUP.md) & [docs/YOUTUBE_PUBLISHING_GUIDE.md](docs/YOUTUBE_PUBLISHING_GUIDE.md)
-- **Meta & Instagram Graph API Setup**: [docs/INSTAGRAM_SETUP_GUIDE.md](docs/INSTAGRAM_SETUP_GUIDE.md)
-##another test file vommit
-##weferniernen
-###live kr dia
-##ughiuhiuhiuhu
-##yet another push
-##testing deployment again
-##one more commit
-##hello
-##new update
-## new update 2
-##updated
-##sdfnejf
-##self update
-##no update
-##another cheat day
-##another update
-##git status
-##yet another update
-##an example of this
-##yet to push on git
-##going to live the project
-## hello
-##again
-##ashtmi
-#helllogsgise
-## hello
-## hvjb hjbij
-## hello 
-## rest
-##hello 
-## tete
-## meano
-## fefenfoewn
-## another changes have been done
-## another
-## another changes ahave been done
-## ankjdfbiew
-## helllo
-## next scope
-## cheat day
-## no guarantee
-## rishikesh
-## another one
-## another changes have been done
-## commit issue
-## another chnages
-## another changes
-## anoter changes
-## another one changes have been done for commit 
-## another update
-## another fake update
+---
+
+## Roadmap
+
+- **Content Studio:** AI-assisted short videos on mythology (script, voice-over, visuals, render), reviewed and approved in LifeOS before publishing through the Social Media Hub
+- Social analytics dashboard
