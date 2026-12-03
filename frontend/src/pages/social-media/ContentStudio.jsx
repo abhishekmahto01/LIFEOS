@@ -5,6 +5,8 @@ import {
   Clapperboard,
   ExternalLink,
   Loader2,
+  ShieldAlert,
+  ShieldCheck,
   Pause,
   Play,
   RotateCcw,
@@ -180,6 +182,62 @@ function SeriesCard({ series, onChanged, onGenerate, generating, canGenerate }) 
   );
 }
 
+/* ------------------------------------------------------------------ verification */
+
+function VerificationBadge({ verification }) {
+  if (!verification) return null;
+  return verification.needs_review ? (
+    <span className="cs-verify-badge warn">
+      <ShieldAlert size={12} /> Needs check
+    </span>
+  ) : (
+    <span className="cs-verify-badge ok">
+      <ShieldCheck size={12} /> Verified
+    </span>
+  );
+}
+
+function VerificationPanel({ verification, storyKind }) {
+  if (!verification) return null;
+  const warn = verification.needs_review;
+  return (
+    <div className={`cs-verify ${warn ? "warn" : "ok"}`}>
+      <div className="cs-verify-head">
+        {warn ? <ShieldAlert size={16} /> : <ShieldCheck size={16} />}
+        <strong>{warn ? "Fact-checker found problems" : "Fact-checked"}</strong>
+        <span className="cs-muted">
+          {storyKind === "true_story" ? "True story" : "Everyday story"} · {verification.searches || 0} web searches
+          {verification.attempts > 1 ? ` · rewritten ${verification.attempts - 1}×` : ""}
+        </span>
+      </div>
+      {verification.summary && <p>{verification.summary}</p>}
+      {verification.issues?.length > 0 && (
+        <ul className="cs-verify-issues">
+          {verification.issues.map((issue, i) => (
+            <li key={i}>
+              {issue.scene > 0 && <strong>Scene {issue.scene}: </strong>}
+              {issue.problem}
+              {issue.fix && <span className="cs-muted"> — Fix: {issue.fix}</span>}
+            </li>
+          ))}
+        </ul>
+      )}
+      {verification.sources?.length > 0 && (
+        <ul className="cs-verify-sources">
+          {verification.sources.map((src) => (
+            <li key={src.url}>
+              <a href={src.url} target="_blank" rel="noreferrer">
+                {src.title || src.url} <ExternalLink size={11} />
+              </a>
+              {src.supports && <span className="cs-muted"> — {src.supports}</span>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 /* ------------------------------------------------------------------ review */
 
 function VideoPlayer({ videoId }) {
@@ -221,6 +279,8 @@ function ReviewPanel({ video, accounts, onUpdated }) {
   const [selected, setSelected] = useState(() => accounts.map((a) => a.id));
   const [busy, setBusy] = useState(null);
   const [message, setMessage] = useState(null);
+  const [confirmed, setConfirmed] = useState(false);
+  const needsReview = Boolean(video.verification?.needs_review);
 
   const script = video.script || {};
   const isReady = video.status === "READY";
@@ -243,7 +303,9 @@ function ReviewPanel({ video, accounts, onUpdated }) {
     const targets = accounts
       .filter((a) => selected.includes(a.id))
       .map((a) => ({ platform: a.platform.toUpperCase(), account_id: a.id }));
-    act("approve", () => socialMediaService.approveStudioVideo(video.id, { targets, title, description }));
+    act("approve", () =>
+      socialMediaService.approveStudioVideo(video.id, { targets, title, description, confirm_unverified: confirmed })
+    );
   };
 
   return (
@@ -280,6 +342,8 @@ function ReviewPanel({ video, accounts, onUpdated }) {
         <div className="cs-review-details">
           {video.sanskrit && <p className="cs-sanskrit">{video.sanskrit}</p>}
           {script.meaning_hi && <p className="cs-meaning">{script.meaning_hi}</p>}
+
+          <VerificationPanel verification={video.verification} storyKind={script.story_kind} />
 
           {script.accuracy_notes && (
             <div className="cs-note">
@@ -364,6 +428,13 @@ function ReviewPanel({ video, accounts, onUpdated }) {
               );
             })}
           </fieldset>
+
+          {needsReview && (
+            <label className="cs-confirm">
+              <input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />
+              <span>I have checked the fact-checker's problems myself and this script is correct.</span>
+            </label>
+          )}
         </div>
       )}
 
@@ -374,7 +445,7 @@ function ReviewPanel({ video, accounts, onUpdated }) {
           <button
             type="button"
             className="sm-btn-primary"
-            disabled={Boolean(busy) || selected.length === 0 || !title.trim()}
+            disabled={Boolean(busy) || selected.length === 0 || !title.trim() || (needsReview && !confirmed)}
             onClick={approve}
           >
             {busy === "approve" ? <Loader2 size={15} className="sm-spin" /> : <CheckCircle2 size={15} />}
@@ -516,7 +587,8 @@ export default function ContentStudio() {
         <div>
           <h2>Content Studio</h2>
           <p className="cs-muted">
-            AI writes, voices and renders a Hindi short on one Bhagavad Gita verse. Nothing is posted until you approve it.
+            Every day, one Bhagavad Gita verse becomes a real-life story: written by AI, fact-checked with web
+            search, voiced and rendered. Nothing is posted until you approve it.
           </p>
         </div>
       </div>
@@ -571,7 +643,10 @@ export default function ContentStudio() {
                     >
                       <span className="cs-video-ref">गीता {v.chapter}.{v.verse}</span>
                       <span className="cs-video-title">{v.title || "Untitled"}</span>
-                      <span className={`cs-status-pill s-${v.status}`}>{STATUS_LABELS[v.status] || v.status}</span>
+                      <span className="cs-video-badges">
+                        <span className={`cs-status-pill s-${v.status}`}>{STATUS_LABELS[v.status] || v.status}</span>
+                        <VerificationBadge verification={v.verification} />
+                      </span>
                     </button>
                   </li>
                 ))}

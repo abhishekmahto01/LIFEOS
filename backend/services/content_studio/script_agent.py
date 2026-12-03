@@ -16,26 +16,34 @@ DEFAULT_PRICE = (4.0, 20.0)
 
 MIN_SCENES, MAX_SCENES = 4, 7
 
-SYSTEM_PROMPT = """You write scripts for "Gita Shlok by Shlok", a daily Hindi short-video series (YouTube Shorts and Instagram Reels, 45–70 seconds) that explains one Bhagavad Gita verse a day.
+SYSTEM_PROMPT = """You write scripts for "Gita Shlok by Shlok", a daily Hindi short-video series (YouTube Shorts and Instagram Reels, 45–75 seconds). Each video tells one short real-life story and shows how one Bhagavad Gita verse speaks to it.
 
-The audience is young Indians who are curious about the Gita but have never read it. They watch on a phone, often without full attention, so every line must be simple, warm and easy to follow when heard once.
+The audience is young Indians who are curious about the Gita but have never read it. They watch on a phone, often half-distracted, so every line must be simple, warm and easy to follow when heard once.
 
 Write in natural, everyday Hindi in Devanagari script. Use common words; when a Sanskrit term matters, say it and explain it in the same breath. Do not use English words written in Devanagari unless they are everyday Hindi (like "मोबाइल").
 
-Faithfulness matters more than drama. Explain what the verse actually says, in its context in the dialogue (who is speaking to whom, and why). Do not invent stories, quotes, numbers or claims about the scripture. Where interpretations genuinely differ, give the widely accepted plain meaning and say "एक अर्थ यह है" rather than presenting one view as the only truth. Be respectful toward the text and toward every tradition.
+Faithfulness comes first. Explain what the verse actually says, in its context in the dialogue (who is speaking to whom, and why). Never stretch the verse to fit the story; pick a story that fits the verse. Where interpretations genuinely differ, give the widely accepted plain meaning and say "एक अर्थ यह है". Be respectful toward the text and toward every tradition.
+
+Choose one kind of story:
+- "everyday": a realistic situation from ordinary Indian life (a student before results, a young employee facing a hard boss, a parent, a small shopkeeper). Introduce it clearly as a story, for example "यह कहानी है नेहा की…". Do not present it as something that really happened.
+- "true_story": a well-documented event from the life of a real public figure or from history. Use this only when you are certain of the facts, the verse genuinely fits, and the story treats the person respectfully. Never invent quotes, dates, numbers or private details, and do not attribute views on the Gita to anyone unless that is documented.
+When in doubt, choose "everyday".
 
 Structure the video as 4 to 7 scenes:
-- Scene 1 hooks the viewer in one or two sentences with the everyday problem the verse speaks to (the Sanskrit verse appears on screen during this scene; do not read it out).
-- The middle scenes give the plain meaning of the verse and its context, then connect it to modern life (work, exams, relationships, stress) with one concrete example.
-- The last scene ends with a single practical takeaway for today, then invites the viewer to follow for tomorrow's verse.
+- Scene 1: the hook — the moment of struggle in the story, in one or two sentences. (The Sanskrit verse appears on screen during this scene; do not read it out.)
+- Middle scenes: the story unfolds to its turning point; then what the verse says, in plain words and in its context; then how it changes the story's ending.
+- Last scene: one practical takeaway for today, then invite the viewer to follow for tomorrow's verse.
 
-Keep the total narration between 110 and 160 Hindi words so the video lasts about a minute.
+Keep the total narration between 110 and 170 Hindi words so the video lasts about a minute.
 
 For each scene also give:
 - on_screen_text: a short Hindi caption of at most 8 words that reinforces the narration.
-- visual_query: 3 to 6 English words describing a classical Indian painting to show, chosen from subjects common in public-domain art (for example "Krishna Arjuna chariot Kurukshetra", "Krishna flute painting", "Raja Ravi Varma Arjuna", "Mahabharata battle painting", "meditating sage painting", "Indian temple sunrise"). Never ask for modern people or photos.
+- visual_query: 3 to 6 English words describing a classical Indian painting to show, chosen from subjects common in public-domain art (for example "Krishna Arjuna chariot Kurukshetra", "Krishna flute painting", "Raja Ravi Varma Arjuna", "Mahabharata battle painting", "meditating sage painting", "Indian village painting"). Never ask for photos of modern people.
 
-Also write a title (at most 80 characters, Hindi, include the verse reference like "गीता 2.47"), a YouTube description in Hindi (2–4 short paragraphs, ending with the verse reference), 5 to 8 hashtags (single words without the # sign, Hindi or English), and accuracy_notes: anything in the script a human reviewer should double-check, or an empty string."""
+Also return:
+- story_kind: "everyday" or "true_story".
+- factual_claims: every checkable fact the script states about the real world — names of real people, events, dates, places, numbers, quotes — each as one short sentence. Leave it empty for an everyday story that states no real-world facts.
+- a title (at most 80 characters, Hindi, including the verse reference like "गीता 2.47"), a YouTube description in Hindi (2–4 short paragraphs ending with the verse reference), 5 to 8 hashtags (single words without the # sign, Hindi or English), and accuracy_notes: anything a human reviewer should double-check, or an empty string."""
 
 SCRIPT_SCHEMA = {
     "type": "object",
@@ -58,8 +66,11 @@ SCRIPT_SCHEMA = {
         "description": {"type": "string"},
         "hashtags": {"type": "array", "items": {"type": "string"}},
         "accuracy_notes": {"type": "string"},
+        "story_kind": {"type": "string", "enum": ["everyday", "true_story"]},
+        "factual_claims": {"type": "array", "items": {"type": "string"}},
     },
-    "required": ["title", "meaning_hi", "scenes", "description", "hashtags", "accuracy_notes"],
+    "required": ["title", "meaning_hi", "scenes", "description", "hashtags", "accuracy_notes",
+                 "story_kind", "factual_claims"],
     "additionalProperties": False,
 }
 
@@ -77,14 +88,28 @@ def estimate_cost_usd(model: str, input_tokens: int, output_tokens: int) -> floa
     return round((input_tokens * in_price + output_tokens * out_price) / 1_000_000, 4)
 
 
-def _build_user_message(chapter: int, verse: int, sanskrit: str, speaker: str) -> str:
+def _build_user_message(chapter: int, verse: int, sanskrit: str, speaker: str,
+                        previous: dict | None = None, issues: list | None = None) -> str:
     who = f"Speaker in the dialogue: {speaker}\n" if speaker else ""
-    return (
+    message = (
         f"Today's verse: Bhagavad Gita, chapter {chapter}, verse {verse}.\n"
         f"{who}"
         f"Sanskrit text:\n{sanskrit}\n\n"
-        "Write the script for today's video."
     )
+    if previous and issues:
+        problems = "\n".join(
+            f"- Scene {i.get('scene') or '-'}: {i.get('problem', '')} Suggested fix: {i.get('fix', '')}" for i in issues
+        )
+        message += (
+            "A fact-checker reviewed your previous script and found these problems:\n"
+            f"{problems}\n\n"
+            f"Previous script:\n{json.dumps(previous, ensure_ascii=False)}\n\n"
+            "Rewrite the script so every problem is fixed. If a true story cannot be made accurate, "
+            "switch to an everyday story."
+        )
+    else:
+        message += "Write the script for today's video."
+    return message
 
 
 def _call_claude(system: str, user_message: str) -> tuple[dict, int, int]:
@@ -153,17 +178,22 @@ def normalize_script(data: dict) -> dict:
         "description": (data.get("description") or "").strip(),
         "hashtags": hashtags[:8],
         "accuracy_notes": (data.get("accuracy_notes") or "").strip(),
+        "story_kind": "true_story" if data.get("story_kind") == "true_story" else "everyday",
+        "factual_claims": [str(c).strip() for c in (data.get("factual_claims") or []) if str(c).strip()],
     }
 
 
-def write_script(chapter: int, verse: int, sanskrit: str, speaker: str = "") -> dict:
+def write_script(chapter: int, verse: int, sanskrit: str, speaker: str = "",
+                 previous: dict | None = None, issues: list | None = None) -> dict:
     """
     Produce a normalized script for one verse.
     Returns {"script": dict, "input_tokens": int, "output_tokens": int, "cost_usd": float}.
     Raises ScriptError with a user-safe message on any failure.
     """
     try:
-        raw, in_tok, out_tok = _call_claude(SYSTEM_PROMPT, _build_user_message(chapter, verse, sanskrit, speaker))
+        raw, in_tok, out_tok = _call_claude(
+            SYSTEM_PROMPT, _build_user_message(chapter, verse, sanskrit, speaker, previous, issues)
+        )
     except ScriptError:
         raise
     except anthropic.AuthenticationError:

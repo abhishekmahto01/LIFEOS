@@ -21,6 +21,10 @@ from database.db import get_connection
 from services.content_studio import gita
 from services.content_studio.renderer import RenderError, render_video
 from services.content_studio.script_agent import ScriptError, api_key_configured, write_script
+from services.content_studio.verifier import verify_script
+
+# One rewrite is attempted when the fact-checker finds problems; after that a human decides.
+MAX_REVISIONS = 1
 from services.content_studio.visuals import credits_text, pick_images
 
 log = logging.getLogger(__name__)
@@ -32,7 +36,7 @@ VIDEO_FIELDS = (
     "id", "series_id", "chapter", "verse", "status", "sanskrit", "speaker", "script", "title",
     "description", "hashtags", "video_filename", "duration_seconds", "image_credits",
     "input_tokens", "output_tokens", "cost_usd", "error_message", "content_id",
-    "publish_targets", "publish_result", "approved_at", "created_at", "updated_at",
+    "publish_targets", "publish_result", "verification", "approved_at", "created_at", "updated_at",
 )
 SERIES_FIELDS = ("id", "slug", "title", "language", "next_chapter", "next_verse", "is_active", "daily_auto",
                  "created_at")
@@ -92,7 +96,7 @@ def _update_video(video_id: int, **fields) -> None:
         return
     cols, values = [], []
     for key, value in fields.items():
-        if key in ("script", "image_credits", "publish_targets", "publish_result") and value is not None:
+        if key in ("script", "image_credits", "publish_targets", "publish_result", "verification") and value is not None:
             cols.append(f"{key} = %s::jsonb")
             values.append(json.dumps(value, ensure_ascii=False))
         else:
@@ -346,19 +350,18 @@ def generate_video(video_id: int) -> None:
         reference = f"{chapter}.{verse}"
 
         try:
-            _update_video(video_id, status="SCRIPTING")
+            _update_video(video_id, status="SCRIPTING", verification=None)
             shloka = gita.fetch_shloka(chapter, verse)
-            result = write_script(chapter, verse, shloka["sanskrit"], shloka["speaker"])
-            script = result["script"]
+            script, verification, spend = _write_and_verify(chapter, verse, shloka)
             # Regenerations add to the same video's running cost.
             _update_video(
                 video_id,
                 sanskrit=shloka["sanskrit"], speaker=shloka["speaker"] or None,
-                script=script, title=script["title"],
+                script=script, title=script["title"], verification=verification,
                 hashtags=" ".join(f"#{h}" for h in script["hashtags"]),
-                input_tokens=int(prior_in or 0) + result["input_tokens"],
-                output_tokens=int(prior_out or 0) + result["output_tokens"],
-                cost_usd=float(prior_cost or 0) + result["cost_usd"],
+                input_tokens=int(prior_in or 0) + spend["input_tokens"],
+                output_tokens=int(prior_out or 0) + spend["output_tokens"],
+                cost_usd=float(prior_cost or 0) + spend["cost_usd"],
                 status="RENDERING",
             )
 
@@ -371,6 +374,9 @@ def generate_video(video_id: int) -> None:
                 shutil.rmtree(work, ignore_errors=True)
 
             description = script["description"]
+            if script.get("story_kind") == "true_story" and verification.get("sources"):
+                cited = "\n".join(f"• {src['title']} — {src['url']}" for src in verification["sources"][:5])
+                description = f"{description}\n\nस्रोत:\n{cited}"
             credits = credits_text(images)
             if credits:
                 description = f"{description}\n\nचित्र (Public domain, Wikimedia Commons):\n{credits}"
@@ -385,6 +391,44 @@ def generate_video(video_id: int) -> None:
         except Exception:  # unexpected: keep the UI informative without leaking internals
             log.exception("Content Studio generation failed for video %s", video_id)
             _update_video(video_id, status="FAILED", error_message="Unexpected error while generating the video.")
+
+
+def _write_and_verify(chapter: int, verse: int, shloka: dict) -> tuple[dict, dict, dict]:
+    """
+    Write the script, fact-check it, and rewrite once if the checker finds problems.
+    Returns (script, verification, spend) where verification includes the attempt count and
+    `needs_review` when problems remain for the human reviewer.
+    """
+    spend = {"input_tokens": 0, "output_tokens": 0, "cost_usd": 0.0}
+
+    def add(result: dict) -> None:
+        spend["input_tokens"] += result["input_tokens"]
+        spend["output_tokens"] += result["output_tokens"]
+        spend["cost_usd"] = round(spend["cost_usd"] + result["cost_usd"], 4)
+
+    written = write_script(chapter, verse, shloka["sanskrit"], shloka["speaker"])
+    add(written)
+    script = written["script"]
+    check = verify_script(chapter, verse, shloka["sanskrit"], script)
+    add(check)
+
+    attempts = 1
+    while check["verdict"] != "pass" and attempts <= MAX_REVISIONS:
+        rewritten = write_script(chapter, verse, shloka["sanskrit"], shloka["speaker"],
+                                 previous=script, issues=check["issues"] or [
+                                     {"scene": 0, "problem": check["summary"], "fix": "Fix the problem described."}])
+        add(rewritten)
+        script = rewritten["script"]
+        check = verify_script(chapter, verse, shloka["sanskrit"], script)
+        add(check)
+        attempts += 1
+
+    verification = {
+        key: check[key] for key in ("verdict", "fidelity_ok", "summary", "issues", "sources", "searches")
+    }
+    verification["attempts"] = attempts
+    verification["needs_review"] = check["verdict"] != "pass"
+    return script, verification, spend
 
 
 def recover_interrupted_jobs() -> int:
@@ -438,13 +482,16 @@ def _validate_targets(targets) -> list[dict]:
 
 
 def approve_video(user_id: int, video_id: int, targets, title: str | None = None,
-                  description: str | None = None, run_async: bool = True) -> dict:
+                  description: str | None = None, run_async: bool = True,
+                  confirm_unverified: bool = False) -> dict:
     """Approve a READY video and publish it to the chosen accounts in the background."""
     from services.upload_service import create_social_content_record, get_safe_temp_path, probe_video_with_ffprobe
 
     video = get_video(user_id, video_id)
     if video["status"] != "READY":
         raise StudioError("Only a video that is ready for review can be approved.")
+    if (video.get("verification") or {}).get("needs_review") and not confirm_unverified:
+        raise StudioError("The fact-checker flagged problems in this script. Review them and confirm before publishing.")
     clean_targets = _validate_targets(targets)
 
     final_title = (title if title is not None else video["title"] or "").strip()

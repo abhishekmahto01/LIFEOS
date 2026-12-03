@@ -17,7 +17,7 @@ from app import app
 from config import Config
 from database.db import get_connection, init_db
 from utils.jwt_handler import generate_token
-from services.content_studio import gita, pipeline, script_agent
+from services.content_studio import gita, pipeline, script_agent, verifier
 from services.content_studio.renderer import RenderError
 from utils.crypto import encrypt_token
 
@@ -33,7 +33,13 @@ SAMPLE_SCRIPT = {
     "description": "आज का श्लोक।",
     "hashtags": ["#Gita", "gita", "भगवद्गीता", "Krishna"],
     "accuracy_notes": "",
+    "story_kind": "everyday",
+    "factual_claims": [],
 }
+
+PASS_VERDICT = {"verdict": "pass", "fidelity_ok": True, "summary": "Faithful; no factual claims.",
+                "issues": [], "sources": [], "searches": 0, "input_tokens": 2000, "output_tokens": 800,
+                "cost_usd": 0.024}
 
 
 def fake_images(queries, download_dir):
@@ -80,6 +86,7 @@ class TestContentStudio(unittest.TestCase):
             patch.object(pipeline, "write_script", return_value={
                 "script": script_agent.normalize_script(SAMPLE_SCRIPT),
                 "input_tokens": 3000, "output_tokens": 5000, "cost_usd": 0.112}),
+            patch.object(pipeline, "verify_script", return_value=dict(PASS_VERDICT)),
             patch.object(pipeline, "pick_images", side_effect=fake_images),
             patch.object(pipeline, "render_video", side_effect=fake_render),
             # Run generation synchronously inside the request.
@@ -157,7 +164,9 @@ class TestContentStudio(unittest.TestCase):
         self.assertEqual(video["title"], SAMPLE_SCRIPT["title"])
         self.assertEqual(video["hashtags"], "#Gita #भगवद्गीता #Krishna")
         self.assertIn("Wikimedia Commons", video["description"])
-        self.assertAlmostEqual(video["cost_usd"], 0.112)
+        self.assertAlmostEqual(video["cost_usd"], 0.136)  # script 0.112 + fact-check 0.024
+        self.assertEqual(video["verification"]["verdict"], "pass")
+        self.assertFalse(video["verification"]["needs_review"])
         self.assertTrue(os.path.exists(pipeline.video_path(video["video_filename"])))
 
         series = self.app.get("/api/social-media/studio/series", headers=self.h1).get_json()["series"][0]
@@ -202,7 +211,7 @@ class TestContentStudio(unittest.TestCase):
         self.assertEqual(res.status_code, 202)
         video = pipeline.get_video(1, vid)
         self.assertEqual(video["status"], "READY")
-        self.assertAlmostEqual(video["cost_usd"], 0.224)  # both attempts are counted
+        self.assertAlmostEqual(video["cost_usd"], 0.272)  # both attempts are counted
 
     def test_09_other_users_cannot_see_or_act_on_videos(self):
         series = self._start_gita()
@@ -343,6 +352,122 @@ class TestContentStudio(unittest.TestCase):
         res = self.app.post(f"/api/social-media/studio/series/{series['id']}/generate", headers=self.h1)
         self.assertEqual(res.status_code, 400)
         self.assertIn("paused", res.get_json()["error"])
+
+
+    # ------------------------------------------------------------------ fact-checking
+
+    def test_16_revise_verdict_triggers_one_rewrite_with_issues(self):
+        issue = {"scene": 2, "problem": "Meaning stretched", "fix": "Say the plain meaning"}
+        verdicts = [
+            {**PASS_VERDICT, "verdict": "revise", "fidelity_ok": False, "issues": [issue]},
+            dict(PASS_VERDICT),
+        ]
+        with patch.object(pipeline, "verify_script", side_effect=verdicts) as check, \
+             patch.object(pipeline, "write_script", wraps=pipeline.write_script) as write:
+            vid = self._ready_video()
+        video = pipeline.get_video(1, vid)
+        self.assertEqual(video["status"], "READY")
+        self.assertEqual(check.call_count, 2)
+        self.assertEqual(write.call_count, 2)
+        self.assertEqual(write.call_args.kwargs["issues"], [issue])
+        self.assertIsNotNone(write.call_args.kwargs["previous"])
+        self.assertEqual(video["verification"]["attempts"], 2)
+        self.assertFalse(video["verification"]["needs_review"])
+        self.assertAlmostEqual(video["cost_usd"], 0.272)
+
+    def test_17_unresolved_problems_need_explicit_confirmation(self):
+        bad = {**PASS_VERDICT, "verdict": "fail", "fidelity_ok": True, "summary": "Quote is unverifiable",
+               "issues": [{"scene": 3, "problem": "Quote not found in any source", "fix": "Remove it"}]}
+        with patch.object(pipeline, "verify_script", return_value=bad):
+            vid = self._ready_video()
+        video = pipeline.get_video(1, vid)
+        self.assertEqual(video["status"], "READY")
+        self.assertTrue(video["verification"]["needs_review"])
+
+        ig = self._insert_account("INSTAGRAM")
+        body = {"targets": [{"platform": "INSTAGRAM", "account_id": ig}]}
+        res = self.app.post(f"/api/social-media/studio/videos/{vid}/approve", json=body, headers=self.h1)
+        self.assertEqual(res.status_code, 400)
+        self.assertIn("fact-checker", res.get_json()["error"])
+
+        ok = {"success": True, "results": [{"platform": "INSTAGRAM", "account_id": ig, "publish_status": "PUBLISHED"}]}
+        with patch("services.social_publish_service.publish_content_to_platforms", return_value=ok), \
+             patch.object(pipeline.threading, "Thread") as thread:
+            thread.side_effect = lambda target, args, **kw: type("T", (), {"start": lambda self: target(*args)})()
+            res = self.app.post(f"/api/social-media/studio/videos/{vid}/approve",
+                                json={**body, "confirm_unverified": True}, headers=self.h1)
+        self.assertEqual(res.status_code, 202, res.get_json())
+        content_id = pipeline.get_video(1, vid)["content_id"]
+        conn = get_connection()
+        cur = conn.cursor()
+        cur.execute("SELECT temp_media_path FROM social_content WHERE id = %s;", (content_id,))
+        os.remove(os.path.join(Config.TEMP_UPLOAD_DIR, cur.fetchone()[0]))
+        cur.close()
+        conn.close()
+
+    def test_18_true_story_sources_are_cited_in_description(self):
+        true_story = script_agent.normalize_script({**SAMPLE_SCRIPT, "story_kind": "true_story",
+                                                    "factual_claims": ["X won Y in 2011."]})
+        sourced = {**PASS_VERDICT, "sources": [{"title": "Reliable source", "url": "https://example.org/a", "supports": "X won Y"}]}
+        with patch.object(pipeline, "write_script", return_value={"script": true_story, "input_tokens": 1,
+                                                                   "output_tokens": 1, "cost_usd": 0.0}), \
+             patch.object(pipeline, "verify_script", return_value=sourced):
+            vid = self._ready_video()
+        description = pipeline.get_video(1, vid)["description"]
+        self.assertIn("स्रोत", description)
+        self.assertIn("https://example.org/a", description)
+
+
+class FakeBlock:
+    def __init__(self, **kw):
+        self.__dict__.update(kw)
+
+
+class FakeResponse:
+    def __init__(self, content, stop_reason, searches=0):
+        self.content = content
+        self.stop_reason = stop_reason
+        self.usage = FakeBlock(input_tokens=1000, output_tokens=500,
+                               server_tool_use=FakeBlock(web_search_requests=searches))
+
+
+class TestVerifier(unittest.TestCase):
+
+    def test_pause_turn_is_resumed_and_verdict_parsed(self):
+        verdict_input = {"verdict": "pass", "fidelity_ok": True, "summary": "ok", "issues": [],
+                         "sources": [{"title": "S", "url": "https://s.org", "supports": "claim"}]}
+        responses = [
+            FakeResponse([FakeBlock(type="server_tool_use", name="web_search")], "pause_turn", searches=2),
+            FakeResponse([FakeBlock(type="tool_use", name="submit_verdict", input=verdict_input)], "tool_use", searches=1),
+        ]
+        sent = []
+
+        def fake_create(client, messages):
+            sent.append(list(messages))
+            return responses.pop(0)
+
+        with patch.object(verifier, "_create", side_effect=fake_create), \
+             patch.object(verifier.anthropic, "Anthropic"):
+            out = verifier.verify_script(1, 1, "धर्मक्षेत्रे", SAMPLE_SCRIPT)
+
+        self.assertEqual(out["verdict"], "pass")
+        self.assertEqual(out["searches"], 3)
+        self.assertEqual(out["sources"][0]["url"], "https://s.org")
+        # 2000 in * $4/M + 1000 out * $20/M + 3 searches * $0.01
+        self.assertAlmostEqual(out["cost_usd"], 0.058)
+        # The resume request replays the user message and the paused assistant turn, nothing else.
+        self.assertEqual(len(sent[1]), 2)
+        self.assertEqual(sent[1][1]["role"], "assistant")
+
+    def test_contradictory_pass_is_downgraded_and_no_verdict_errors(self):
+        contradictory = {"verdict": "pass", "fidelity_ok": False, "summary": "", "issues": [], "sources": []}
+        with patch.object(verifier, "_run_checker", return_value=(contradictory, 10, 10, 0)):
+            self.assertEqual(verifier.verify_script(1, 1, "x", SAMPLE_SCRIPT)["verdict"], "revise")
+
+        with patch.object(verifier, "_create", return_value=FakeResponse([FakeBlock(type="text", text="hm")], "end_turn")), \
+             patch.object(verifier.anthropic, "Anthropic"):
+            with self.assertRaises(script_agent.ScriptError):
+                verifier.verify_script(1, 1, "x", SAMPLE_SCRIPT)
 
 
 if __name__ == "__main__":

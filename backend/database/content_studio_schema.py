@@ -72,6 +72,9 @@ def create_content_studio_schema(conn):
             END $$;
         """)
 
+        # Added with the verification agent.
+        cur.execute("ALTER TABLE studio_videos ADD COLUMN IF NOT EXISTS verification JSONB;")
+
         cur.execute("CREATE INDEX IF NOT EXISTS idx_studio_videos_user ON studio_videos(user_id, created_at DESC);")
         cur.execute("CREATE INDEX IF NOT EXISTS idx_studio_videos_status ON studio_videos(status);")
     finally:

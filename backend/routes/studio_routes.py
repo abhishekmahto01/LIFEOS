@@ -146,7 +146,10 @@ def approve(current_user, video_id):
     if description is not None and not isinstance(description, str):
         return jsonify({"success": False, "error": "description must be text."}), 400
     try:
-        video = pipeline.approve_video(current_user["user_id"], video_id, data.get("targets"), title, description)
+        video = pipeline.approve_video(
+            current_user["user_id"], video_id, data.get("targets"), title, description,
+            confirm_unverified=data.get("confirm_unverified") is True,
+        )
     except pipeline.StudioError as e:
         return _error(e)
     return jsonify({"success": True, "video": video}), 202
