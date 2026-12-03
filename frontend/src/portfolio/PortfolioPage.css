@@ -344,7 +344,7 @@
 
 .pf-hero-title {
   font-family: var(--pf-font-head);
-  font-size: clamp(44px, 7.2vw, 92px);
+  font-size: clamp(42px, 6.2vw, 82px);
   line-height: 0.98;
   font-weight: 800;
   letter-spacing: -0.035em;

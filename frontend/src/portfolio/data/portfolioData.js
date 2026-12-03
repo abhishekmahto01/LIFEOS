@@ -10,12 +10,12 @@
 export const PROFILE = {
   name: "Abhishek Kumar",
   shortName: "Abhishek",
-  headline: "Data Science & AI Engineering",
-  roles: ["Data Science", "AI Engineering", "Full-Stack"],
+  headline: "Data Scientist & AI Engineer",
+  roles: ["Machine Learning", "AI Agents", "Full-Stack"],
   summary:
     "I turn data into decisions and business workflows into working products — now building toward production machine learning and AI agents.",
   location: "Noida, India",
-  availability: "Open to Data Science, AI Engineering and full-stack roles",
+  availability: "Open to Data Scientist, AI Engineer and full-stack roles",
   email: "mahtoabhi07@gmail.com",
   githubUser: "abhishekmahto01",
   githubUrl: "https://github.com/abhishekmahto01",

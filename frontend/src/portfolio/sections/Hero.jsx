@@ -22,7 +22,7 @@ export default function Hero() {
           </p>
 
           <h1 id="pf-hero-title" className="pf-hero-title">
-            Data Science &amp; <span className="pf-accent">AI Engineering</span>
+            Data Scientist &amp; <span className="pf-accent">AI Engineer</span>
           </h1>
 
           <ul className="pf-role-chips" aria-label="Focus areas">
