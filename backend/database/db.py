@@ -157,10 +157,11 @@ def init_db():
 
         # 4. Standard Modules Seeding & Normalization
         core_modules = [
-            {"name": "Discipline", "route": "/discipline", "code": "discipline", "seq": 1},
-            {"name": "Career", "route": "/career", "code": "career", "seq": 2},
-            {"name": "Social Media Hub", "route": "/social-media", "code": "social_media", "seq": 3},
-            {"name": "Admin", "route": "/admin", "code": "admin", "seq": 99},
+            # Display order on the dashboard: Admin first.
+            {"name": "Admin", "route": "/admin", "code": "admin", "seq": 1},
+            {"name": "Discipline", "route": "/discipline", "code": "discipline", "seq": 2},
+            {"name": "Career", "route": "/career", "code": "career", "seq": 3},
+            {"name": "Social Media Hub", "route": "/social-media", "code": "social_media", "seq": 4},
         ]
 
         for mod in core_modules:
